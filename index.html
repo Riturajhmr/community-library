@@ -1,0 +1,284 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Community Library</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      font-family: Arial, sans-serif;
+      background: #f5f6f8;
+      color: #222;
+    }
+
+    main {
+      max-width: 1000px;
+      margin: auto;
+    }
+
+    h1 {
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      margin-top: 36px;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #666;
+      margin-bottom: 30px;
+    }
+
+    .status {
+      color: #666;
+      font-size: 14px;
+      margin: 12px 0;
+    }
+
+    .book-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+
+    .book {
+      background: white;
+      border: 1px solid #e2e2e2;
+      border-radius: 8px;
+      padding: 18px;
+    }
+
+    .book h3 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+
+    .book p {
+      margin: 6px 0;
+      color: #555;
+      font-size: 14px;
+    }
+
+    .count {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 5px 9px;
+      border-radius: 5px;
+      background: #eaf2ff;
+      color: #2457a6;
+      font-size: 13px;
+    }
+
+    .error {
+      color: #b42318;
+    }
+
+    footer {
+      margin-top: 40px;
+      color: #777;
+      font-size: 13px;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Community Library</h1>
+    <p class="subtitle">
+      Explore our book collection and discover the most popular books.
+    </p>
+
+    <section>
+      <h2>Popular Books</h2>
+      <p id="popular-status" class="status">Loading popular books...</p>
+      <div id="popular-books" class="book-list"></div>
+    </section>
+
+    <section>
+      <h2>Complete Book Catalogue</h2>
+      <p id="catalogue-status" class="status">Loading catalogue...</p>
+      <div id="catalogue" class="book-list"></div>
+    </section>
+
+    <footer>
+      Community Library · Live data from Supabase
+    </footer>
+  </main>
+
+  <script>
+    const SUPABASE_URL =
+      "https://rtwxxchifxtvmyccgcfd.supabase.co";
+
+    // Replace this placeholder with your Supabase anon public key.
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0d3h4Y2hpZnh0dm15Y2NnY2ZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NDUyNDgsImV4cCI6MjExMjEyMTI0OH0.qQZIiYVitWjWN7HnYkae5yZP-rzw2QgJN6zxZW_RU_M";
+
+    const POPULAR_BOOKS_URL =
+      `${SUPABASE_URL}/functions/v1/popular-books`;
+
+    const BOOKS_API_URL =
+      `${SUPABASE_URL}/rest/v1/books`;
+
+    function createBookCard(book, isPopular = false) {
+      const card = document.createElement("article");
+      card.className = "book";
+
+      const title = document.createElement("h3");
+      title.textContent = book.title || "Untitled";
+
+      const author = document.createElement("p");
+      author.textContent = `Author: ${book.author || "Unknown"}`;
+
+      card.append(title, author);
+
+      if (isPopular) {
+        const count = document.createElement("span");
+        count.className = "count";
+        count.textContent = `Borrowed ${book.borrow_count} times`;
+        card.appendChild(count);
+      } else {
+        if (book.published_year != null) {
+          const year = document.createElement("p");
+          year.textContent = `Published: ${book.published_year}`;
+          card.appendChild(year);
+        }
+
+        if (book.isbn) {
+          const isbn = document.createElement("p");
+          isbn.textContent = `ISBN: ${book.isbn}`;
+          card.appendChild(isbn);
+        }
+
+        const copies = document.createElement("p");
+        copies.textContent = `Total copies: ${book.copies_total}`;
+        card.appendChild(copies);
+      }
+
+      return card;
+    }
+
+    async function loadPopularBooks() {
+      const status = document.getElementById("popular-status");
+      const container = document.getElementById("popular-books");
+
+      try {
+        const response = await fetch(POPULAR_BOOKS_URL, {
+          method: "GET",
+          headers: {
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`Request failed: HTTP ${response.status}`);
+        }
+
+        const books = await response.json();
+
+        if (!Array.isArray(books)) {
+          throw new Error("Unexpected popular books response.");
+        }
+
+        container.replaceChildren();
+
+        if (books.length === 0) {
+          status.textContent = "No borrowing history available yet.";
+          return;
+        }
+
+        books.forEach(book => {
+          container.appendChild(createBookCard(book, true));
+        });
+
+        status.textContent = `${books.length} popular books loaded.`;
+
+      } catch (error) {
+        console.error("Popular books error:", error);
+        status.textContent = `Could not load popular books: ${error.message}`;
+        status.classList.add("error");
+      }
+    }
+
+    async function loadCatalogue() {
+      const status = document.getElementById("catalogue-status");
+      const container = document.getElementById("catalogue");
+
+      try {
+        const url = new URL(BOOKS_API_URL);
+
+        url.searchParams.set(
+          "select",
+          "id,title,author,isbn,published_year,copies_total"
+        );
+
+        url.searchParams.set("order", "title.asc");
+
+        const response = await fetch(url, {
+          method: "GET",
+          headers: {
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`Request failed: HTTP ${response.status}`);
+        }
+
+        const books = await response.json();
+
+        container.replaceChildren();
+
+        if (books.length === 0) {
+          status.textContent = "No books found.";
+          return;
+        }
+
+        books.forEach(book => {
+          container.appendChild(createBookCard(book));
+        });
+
+        status.textContent = `${books.length} books loaded from Supabase.`;
+
+      } catch (error) {
+        console.error("Catalogue error:", error);
+        status.textContent = `Could not load catalogue: ${error.message}`;
+        status.classList.add("error");
+      }
+    }
+
+    async function initializeLibrary() {
+      if (
+        !SUPABASE_ANON_KEY ||
+        SUPABASE_ANON_KEY === "YOUR_SUPABASE_ANON_KEY"
+      ) {
+        document.getElementById("popular-status").textContent =
+          "Add your Supabase anon public key in index.html.";
+
+        document.getElementById("catalogue-status").textContent =
+          "Add your Supabase anon public key in index.html.";
+
+        return;
+      }
+
+      // Load both sections independently.
+      await Promise.all([
+        loadPopularBooks(),
+        loadCatalogue()
+      ]);
+    }
+
+    initializeLibrary();
+  </script>
+</body>
+</html>

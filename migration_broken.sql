@@ -31,23 +31,8 @@ create table members (
 
 
 -- ----------------------------------------------------------------------------
--- 3. LOANS
---    Records which member borrowed which book, and whether it came back.
 -- ----------------------------------------------------------------------------
-
-create table loans (
-  id           uuid primary key default gen_random_uuid(),
-  member_id    uuid not null references members(id) on delete cascade,
-  book_id      uuid not null references books(id) on delete cascade,
-  borrowed_on  date not null default current_date,
-  returned_on  date,
-  ratng        int,
-  check (rating between 1 and 5)
-);
-
-
--- ----------------------------------------------------------------------------
--- 4. BOOKS
+-- 3. BOOKS
 -- ----------------------------------------------------------------------------
 
 create table books (
@@ -57,6 +42,22 @@ create table books (
   isbn          text unique,
   published_year int,
   copies_total  int not null default 1
+);
+
+
+-- ----------------------------------------------------------------------------
+-- 4. LOANS
+--    Records which member borrowed which book, and whether it came back.
+-- ----------------------------------------------------------------------------
+
+create table loans (
+  id           uuid primary key default gen_random_uuid(),
+  member_id    uuid not null references members(id) on delete cascade,
+  book_id      uuid not null references books(id) on delete cascade,
+  borrowed_on  date not null default current_date,
+  returned_on  date,
+  rating       int,
+  check (rating between 1 and 5)
 );
 
 
@@ -82,6 +83,11 @@ create index idx_books_author on books (author);
 alter table members enable row level security;
 alter table loans   enable row level security;
 alter table books   enable row level security;
+
+-- Books: the public catalogue is readable by everyone.
+create policy books_public_read on books
+  for select
+  using (true);
 
 -- Members: readable only by the member themselves.
 create policy members_own_row on members
